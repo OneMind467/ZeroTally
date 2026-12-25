@@ -1,0 +1,200 @@
+name: Build and Audit ZeroTally Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build, Audit & Sign Android Release APK
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install minimal Linux build and headless test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git \
+            zip \
+            unzip \
+            autoconf \
+            automake \
+            libtool \
+            pkg-config \
+            zlib1g-dev \
+            libncurses-dev \
+            cmake \
+            libffi-dev \
+            libssl-dev \
+            build-essential \
+            patch \
+            ccache \
+            lld \
+            xvfb \
+            libgl1 \
+            libmtdev1
+
+      - name: Create isolated Python build environment
+        run: |
+          python3 -m venv .venv-build
+          .venv-build/bin/python -m pip install --upgrade pip
+          .venv-build/bin/python -m pip install \
+            -r requirements.txt \
+            -r requirements-dev.txt \
+            -r requirements-build.txt \
+            Cython==3.0.11 \
+            setuptools
+
+      - name: Run full security and unit test suite
+        run: |
+          xvfb-run -a -s "-screen 0 1024x768x24" \
+            .venv-build/bin/python -m pytest -v
+
+      - name: Cache Buildozer SDK/NDK and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements*.txt') }}
+          restore-keys: |
+            buildozer-${{ runner.os }}-
+
+      - name: Build release APK with Buildozer
+        run: |
+          sed -i 's/^android\.accept_sdk_license = False$/android.accept_sdk_license = True/' buildozer.spec
+          .venv-build/bin/buildozer -v android release
+
+      - name: Audit compiled APK manifest (6-point security check)
+        id: locate_apk
+        run: |
+          UNSIGNED_APK="$(ls -t bin/*-release-unsigned.apk 2>/dev/null | head -n 1 || true)"
+          if [[ -z "${UNSIGNED_APK}" ]]; then
+            echo "ERROR: Unsigned release APK not found in bin/." >&2
+            ls -la bin/ || true
+            exit 1
+          fi
+          chmod +x scripts/audit_manifest.sh
+          ./scripts/audit_manifest.sh "${UNSIGNED_APK}"
+          echo "unsigned_apk=${UNSIGNED_APK}" >> "${GITHUB_OUTPUT}"
+
+      - name: Align, sign (v2/v3 only), verify, and generate SHA256 checksums
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+          UNSIGNED_APK: ${{ steps.locate_apk.outputs.unsigned_apk }}
+        run: |
+          set -euo pipefail
+
+          find_build_tool() {
+            local tool="$1"
+            if command -v "${tool}" >/dev/null 2>&1; then
+              command -v "${tool}"
+              return 0
+            fi
+            for sdk_root in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "${HOME}/.buildozer/android/platform/android-sdk"; do
+              if [[ -n "${sdk_root}" && -d "${sdk_root}/build-tools" ]]; then
+                local candidate
+                candidate="$(find "${sdk_root}/build-tools" -maxdepth 2 -type f -name "${tool}" | sort -V | tail -n 1 || true)"
+                if [[ -n "${candidate}" ]]; then
+                  echo "${candidate}"
+                  return 0
+                fi
+              fi
+            done
+            return 1
+          }
+
+          ZIPALIGN="$(find_build_tool zipalign || true)"
+          APKSIGNER="$(find_build_tool apksigner || true)"
+          if [[ -z "${ZIPALIGN}" || -z "${APKSIGNER}" ]]; then
+            echo "ERROR: zipalign and/or apksigner not found." >&2
+            exit 1
+          fi
+
+          KS_FILE="/tmp/zerotally-ci.keystore"
+          rm -f "${KS_FILE}"
+
+          if [[ -n "${KEYSTORE_BASE64}" && -n "${KEYSTORE_PASS}" && -n "${KEY_ALIAS_SECRET}" ]]; then
+            echo "Using persistent signing keystore from repository secrets."
+            printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${KS_FILE}"
+            chmod 600 "${KS_FILE}"
+            KS_ALIAS="${KEY_ALIAS_SECRET}"
+            export KS_PASS="${KEYSTORE_PASS}"
+            export KEY_PASS="${KEY_PASS:-${KEYSTORE_PASS}}"
+          else
+            echo "No signing secrets configured; generating ephemeral 4096-bit RSA key for this build."
+            EPHEMERAL_PASS="$(openssl rand -hex 24)"
+            KS_ALIAS="zerotally-ci"
+            export KS_PASS="${EPHEMERAL_PASS}"
+            export KEY_PASS="${EPHEMERAL_PASS}"
+            keytool -genkeypair \
+              -keystore "${KS_FILE}" \
+              -storetype PKCS12 \
+              -alias "${KS_ALIAS}" \
+              -keyalg RSA \
+              -keysize 4096 \
+              -validity 10000 \
+              -dname "CN=ZeroTally CI, O=Offline, C=US" \
+              -storepass:env KS_PASS \
+              -keypass:env KEY_PASS \
+              -noprompt
+            chmod 600 "${KS_FILE}"
+          fi
+
+          mkdir -p dist
+          ALIGNED_APK="/tmp/ZeroTally-release-aligned.apk"
+          SIGNED_APK="dist/ZeroTally-release-signed.apk"
+          cp "${UNSIGNED_APK}" "dist/ZeroTally-release-unsigned.apk"
+
+          "${ZIPALIGN}" -f -v -p 4 "${UNSIGNED_APK}" "${ALIGNED_APK}"
+
+          "${APKSIGNER}" sign \
+            --ks "${KS_FILE}" \
+            --ks-key-alias "${KS_ALIAS}" \
+            --ks-pass env:KS_PASS \
+            --key-pass env:KEY_PASS \
+            --v1-signing-enabled false \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "${SIGNED_APK}" \
+            "${ALIGNED_APK}"
+
+          "${APKSIGNER}" verify --min-sdk-version 24 --verbose --print-certs "${SIGNED_APK}"
+          rm -f "${ALIGNED_APK}"
+
+          (cd dist && sha256sum ZeroTally-release-signed.apk ZeroTally-release-unsigned.apk > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Clean up ephemeral secrets and spec patch
+        if: always()
+        run: |
+          rm -f /tmp/zerotally-ci.keystore /tmp/ZeroTally-release-aligned.apk
+          git checkout -- buildozer.spec || true
+
+      - name: Upload ZeroTally APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZeroTally-Android-APK
+          path: dist/
+          retention-days: 14

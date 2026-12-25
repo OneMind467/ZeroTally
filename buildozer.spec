@@ -16,7 +16,7 @@ source.dir = .
 source.include_exts = py
 
 # (list) List of directory to exclude (let empty to not exclude anything)
-source.exclude_dirs = tests, bin, .git, .venv, venv, .venv-build, __pycache__, .pytest_cache, scripts, docs, .buildozer, android_res, assets, .vscode
+source.exclude_dirs = tests, bin, .git, .github, .venv, venv, .venv-build, __pycache__, .pytest_cache, scripts, docs, .buildozer, android_res, assets, .vscode
 
 # (list) List of exclusions using pattern matching
 source.exclude_patterns = *.pyc, *.pyo, *.spec, *.md, *.sh, *.ps1, *.keystore, *.jks, requirements*.txt, pytest.ini, pyproject.toml

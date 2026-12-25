@@ -40,9 +40,23 @@ Run the desktop app locally:
 
 ## Build & Install on Realme 9 Speed Edition (Android 13 / realme UI 4.0)
 
-> Buildozer requires Linux/macOS or Windows **WSL2 (Ubuntu)** with Android SDK/NDK.
+### Option 0 — GitHub Actions Cloud Build (No WSL2 Needed)
 
-### 1. Build, Audit & Sign the Release APK (WSL2 Ubuntu on Windows)
+Every push to `main` (or manual run from the **Actions** tab) triggers [`.github/workflows/build-android.yml`](.github/workflows/build-android.yml), which:
+
+1. Runs the full `pytest` security & UI suite headless.
+2. Builds the release APK with **Buildozer 1.6.0** on `ubuntu-24.04`.
+3. Runs the 6-point `aapt2` manifest audit (`scripts/audit_manifest.sh`).
+4. Aligns with `zipalign`, signs with **APK Signature Scheme v2 & v3 only** (`--v1-signing-enabled false`), verifies with `apksigner`, and computes `SHA256SUMS.txt`.
+5. Uploads the `ZeroTally-Android-APK` artifact (containing `ZeroTally-release-signed.apk`, `ZeroTally-release-unsigned.apk`, and `SHA256SUMS.txt`) for 14 days.
+
+To download: open your GitHub repo → **Actions** tab → latest green run → scroll to **Artifacts** → download **ZeroTally-Android-APK** and unzip it.
+
+> **Signing key note**: Without repository secrets, CI generates a fresh ephemeral 4096-bit RSA key per run (immediately installable; future updates require uninstalling the older copy first). For seamless in-place updates, add these 4 repository secrets under **Settings → Secrets and variables → Actions**: `KEYSTORE_BASE64`, `KEYSTORE_PASS`, `KEY_ALIAS`, and `KEY_PASS`.
+
+> For local offline builds, you can also use Windows **WSL2 (Ubuntu)** below.
+
+### 1. Local Offline Build, Audit & Sign (WSL2 Ubuntu on Windows)
 
 1. Install WSL2 (one-time, in **Administrator PowerShell**, then reboot):
    ```powershell

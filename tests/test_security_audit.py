@@ -153,6 +153,7 @@ def test_buildozer_spec_hardening() -> None:
         entry.strip() for entry in parser.get("app", "source.exclude_dirs").split(",")
     }
     assert "tests" in exclude_dirs
+    assert ".github" in exclude_dirs
     assert ".venv" in exclude_dirs
     assert "android_res" in exclude_dirs
     assert "assets" in exclude_dirs
@@ -196,3 +197,13 @@ def test_buildozer_spec_hardening() -> None:
     assert "--v1-signing-enabled false" in build_script
     assert "--v2-signing-enabled true" in build_script
     assert "--v3-signing-enabled true" in build_script
+
+    # Verify GitHub Actions workflow enforces least-privilege, manifest audit, and v2/v3 signing.
+    workflow_path = PROJECT_ROOT / ".github" / "workflows" / "build-android.yml"
+    assert workflow_path.is_file()
+    workflow_text = workflow_path.read_text(encoding="utf-8")
+    assert "contents: read" in workflow_text
+    assert "audit_manifest.sh" in workflow_text
+    assert "--v1-signing-enabled false" in workflow_text
+    assert "--v2-signing-enabled true" in workflow_text
+    assert "--v3-signing-enabled true" in workflow_text
