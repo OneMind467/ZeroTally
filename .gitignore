@@ -1,0 +1,32 @@
+# Virtual environments
+.venv/
+venv/
+.venv-build/
+
+# Buildozer / Android build artifacts
+.buildozer/
+bin/
+*.apk
+*.aab
+*.idsig
+
+# Signing keys (MUST be stored offline outside the project directory)
+*.keystore
+*.jks
+*.p12
+
+# Python bytecode & caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Kivy local state (disabled at runtime, ignored as defense in depth)
+.kivy/
+
+# OS metadata
+.DS_Store
+Thumbs.db
