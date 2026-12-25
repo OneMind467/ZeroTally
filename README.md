@@ -38,7 +38,7 @@ Run the desktop app locally:
 .\.venv\Scripts\python.exe main.py
 ```
 
-## Build & Install on Realme 9 Speed Edition (Android 13 / realme UI 4.0)
+## Build & Install 
 
 > Buildozer requires Linux/macOS or Windows **WSL2 (Ubuntu)** with Android SDK/NDK.
 
