@@ -83,6 +83,7 @@ def test_runtime_zero_filesystem_footprint(tmp_path: Path) -> None:
     env["USERPROFILE"] = str(isolated_home)
     env["KIVY_HOME"] = str(isolated_home / ".kivy")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["MESA_SHADER_CACHE_DISABLE"] = "true"
 
     code = (
         "import main; "
