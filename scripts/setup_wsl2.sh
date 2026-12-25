@@ -15,7 +15,11 @@ sudo apt-get install -y --no-install-recommends \
   zip \
   unzip \
   autoconf \
+  automake \
   libtool \
+  libltdl-dev \
+  gettext \
+  autopoint \
   pkg-config \
   zlib1g-dev \
   libncurses-dev \

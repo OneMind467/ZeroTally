@@ -44,6 +44,13 @@ jobs:
             cmake \
             libffi-dev \
             libssl-dev \
+            libltdl-dev \
+            libsqlite3-dev \
+            libbz2-dev \
+            liblzma-dev \
+            libreadline-dev \
+            gettext \
+            autopoint \
             build-essential \
             patch \
             ccache \
@@ -83,9 +90,9 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements*.txt') }}
+          key: buildozer-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements*.txt') }}
           restore-keys: |
-            buildozer-${{ runner.os }}-
+            buildozer-v2-${{ runner.os }}-
 
       - name: Build release APK with Buildozer
         run: |
