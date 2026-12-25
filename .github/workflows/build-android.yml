@@ -97,6 +97,10 @@ jobs:
             exit 1
           fi
           sudo chown -R "$(id -u):$(id -g)" "${SDK_ROOT}" || true
+          if [[ ! -x "${SDK_ROOT}/tools/bin/sdkmanager" ]]; then
+            ln -sfn "$(dirname "$(dirname "${SDKMANAGER}")")" "${SDK_ROOT}/tools"
+          fi
+          test -x "${SDK_ROOT}/tools/bin/sdkmanager"
           yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
           "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" \
             "platform-tools" \
