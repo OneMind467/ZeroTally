@@ -89,9 +89,27 @@ jobs:
 
       - name: Build release APK with Buildozer
         run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" "${SDK_ROOT}/tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "${SDKMANAGER}" ]]; then
+            echo "ERROR: sdkmanager not found under ${SDK_ROOT}" >&2
+            exit 1
+          fi
+          sudo chown -R "$(id -u):$(id -g)" "${SDK_ROOT}" || true
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+          rm -rf "${SDK_ROOT}/build-tools/"*-rc* || true
+          test -x "${SDK_ROOT}/build-tools/36.0.0/aidl"
+          ls -la "${SDK_ROOT}/build-tools"
+
           source /tmp/venv-build/bin/activate
           sed -i 's/^android\.accept_sdk_license = False$/android.accept_sdk_license = True/' buildozer.spec
           sed -i 's/^log_level = 0$/log_level = 2/' buildozer.spec
+          sed -i "/^android\\.accept_sdk_license = True$/a android.sdk_path = ${SDK_ROOT}\nandroid.skip_update = True" buildozer.spec
           buildozer -v android release
 
       - name: Audit compiled APK manifest (6-point security check)
