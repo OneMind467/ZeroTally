@@ -89,8 +89,9 @@ jobs:
 
       - name: Build release APK with Buildozer
         run: |
-          export PATH="/tmp/venv-build/bin:${PATH}"
+          source /tmp/venv-build/bin/activate
           sed -i 's/^android\.accept_sdk_license = False$/android.accept_sdk_license = True/' buildozer.spec
+          sed -i 's/^log_level = 0$/log_level = 2/' buildozer.spec
           buildozer -v android release
 
       - name: Audit compiled APK manifest (6-point security check)
