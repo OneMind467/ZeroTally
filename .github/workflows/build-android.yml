@@ -50,23 +50,26 @@ jobs:
             lld \
             xvfb \
             libgl1 \
+            libegl1 \
+            libgles2 \
+            libgl1-mesa-dri \
             libmtdev1
 
-      - name: Create isolated Python build environment
+      - name: Create isolated test environment and run security & unit tests
         run: |
-          python3 -m venv .venv-build
-          .venv-build/bin/python -m pip install --upgrade pip
-          .venv-build/bin/python -m pip install \
-            -r requirements.txt \
-            -r requirements-dev.txt \
-            -r requirements-build.txt \
-            Cython==3.0.11 \
-            setuptools
+          python3 -m venv /tmp/venv-test
+          /tmp/venv-test/bin/python -m pip install --upgrade pip
+          /tmp/venv-test/bin/python -m pip install -r requirements-dev.txt
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1024x768x24" \
+            /tmp/venv-test/bin/python -m pytest -v
 
-      - name: Run full security and unit test suite
+      - name: Create isolated Buildozer environment
         run: |
-          xvfb-run -a -s "-screen 0 1024x768x24" \
-            .venv-build/bin/python -m pytest -v
+          python3 -m venv /tmp/venv-build
+          /tmp/venv-build/bin/python -m pip install --upgrade pip setuptools wheel
+          /tmp/venv-build/bin/python -m pip install -r requirements-build.txt
+          /tmp/venv-build/bin/python -c "import Cython" 2>/dev/null || \
+            /tmp/venv-build/bin/python -m pip install "Cython<3.1"
 
       - name: Cache Buildozer SDK/NDK and build artifacts
         uses: actions/cache@v4
@@ -80,8 +83,9 @@ jobs:
 
       - name: Build release APK with Buildozer
         run: |
+          export PATH="/tmp/venv-build/bin:${PATH}"
           sed -i 's/^android\.accept_sdk_license = False$/android.accept_sdk_license = True/' buildozer.spec
-          .venv-build/bin/buildozer -v android release
+          buildozer -v android release
 
       - name: Audit compiled APK manifest (6-point security check)
         id: locate_apk
