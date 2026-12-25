@@ -158,6 +158,12 @@ def test_buildozer_spec_hardening() -> None:
     assert ".venv" in exclude_dirs
     assert "android_res" in exclude_dirs
     assert "assets" in exclude_dirs
+    assert "p4a_recipes" in exclude_dirs
+
+    local_recipes_dir = _resolve_spec_path(parser.get("app", "p4a.local_recipes").strip())
+    kivy_recipe_file = local_recipes_dir / "kivy" / "__init__.py"
+    assert kivy_recipe_file.is_file()
+    assert "needs_no_ast_str_patch" in kivy_recipe_file.read_text(encoding="utf-8")
 
     # Verify Android 12/13+ data extraction rules XML excludes all domains.
     add_resources = parser.get("app", "android.add_resources").strip()

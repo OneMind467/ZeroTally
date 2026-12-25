@@ -16,7 +16,7 @@ source.dir = .
 source.include_exts = py
 
 # (list) List of directory to exclude (let empty to not exclude anything)
-source.exclude_dirs = tests, bin, .git, .github, .venv, venv, .venv-build, __pycache__, .pytest_cache, scripts, docs, .buildozer, android_res, assets, .vscode
+source.exclude_dirs = tests, bin, .git, .github, .venv, venv, .venv-build, __pycache__, .pytest_cache, scripts, docs, .buildozer, android_res, assets, .vscode, p4a_recipes
 
 # (list) List of exclusions using pattern matching
 source.exclude_patterns = *.pyc, *.pyo, *.spec, *.md, *.sh, *.ps1, *.keystore, *.jks, requirements*.txt, pytest.ini, pyproject.toml
@@ -71,8 +71,11 @@ android.add_resources = %(source.dir)s/android_res/xml/data_extraction_rules.xml
 # (str) Extra attributes injected into <application> (disable fullBackupContent, D2D transfer, cleartext)
 android.extra_manifest_application_arguments = %(source.dir)s/android_res/extra_manifest_application_arguments.txt
 
-# (list) The Android archs to build for
-android.archs = arm64-v8a, armeabi-v7a
+# (list) The Android archs to build for (64-bit ARM for modern Android 13+ devices like Realme 9 SE)
+android.archs = arm64-v8a
+
+# (str) Local python-for-android recipe overrides (guards Kivy 2.3.2 against p4a master's 2.3.1-only patch)
+p4a.local_recipes = %(source.dir)s/p4a_recipes
 
 # (bool) Do not silently accept SDK licenses
 android.accept_sdk_license = False

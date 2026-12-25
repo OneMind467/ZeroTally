@@ -79,7 +79,7 @@ jobs:
       - name: Create isolated Buildozer environment
         run: |
           python3 -m venv /tmp/venv-build
-          /tmp/venv-build/bin/python -m pip install --upgrade pip setuptools wheel
+          /tmp/venv-build/bin/python -m pip install --upgrade pip setuptools "wheel~=0.43.0"
           /tmp/venv-build/bin/python -m pip install -r requirements-build.txt
           /tmp/venv-build/bin/buildozer --version
           /tmp/venv-build/bin/cython --version
@@ -90,29 +90,36 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: buildozer-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements*.txt') }}
+          key: buildozer-v3-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements*.txt', 'p4a_recipes/**') }}
           restore-keys: |
-            buildozer-v2-${{ runner.os }}-
+            buildozer-v3-${{ runner.os }}-
 
       - name: Build release APK with Buildozer
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" "${SDK_ROOT}/tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "${SDKMANAGER}" ]]; then
+            SDKMANAGER="$(find "${SDK_ROOT}/tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
           if [[ -z "${SDKMANAGER}" ]]; then
             echo "ERROR: sdkmanager not found under ${SDK_ROOT}" >&2
             exit 1
           fi
           sudo chown -R "$(id -u):$(id -g)" "${SDK_ROOT}" || true
-          if [[ ! -x "${SDK_ROOT}/tools/bin/sdkmanager" ]]; then
-            ln -sfn "$(dirname "$(dirname "${SDKMANAGER}")")" "${SDK_ROOT}/tools"
-          fi
-          test -x "${SDK_ROOT}/tools/bin/sdkmanager"
           yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
           "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0"
+          if [[ -L "${SDK_ROOT}/tools" ]]; then
+            rm -f "${SDK_ROOT}/tools"
+          fi
+          if [[ ! -x "${SDK_ROOT}/tools/bin/sdkmanager" ]]; then
+            mkdir -p "${SDK_ROOT}/tools/bin"
+            ln -sfn "${SDKMANAGER}" "${SDK_ROOT}/tools/bin/sdkmanager"
+          fi
+          test -x "${SDK_ROOT}/tools/bin/sdkmanager"
           rm -rf "${SDK_ROOT}/build-tools/"*-rc* || true
           test -x "${SDK_ROOT}/build-tools/36.0.0/aidl"
           ls -la "${SDK_ROOT}/build-tools"
